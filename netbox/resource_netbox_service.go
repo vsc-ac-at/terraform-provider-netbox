@@ -55,6 +55,13 @@ func resourceNetboxService() *schema.Resource {
 					Type: schema.TypeInt,
 				},
 			},
+			"ip_addresses": {
+				Type:         schema.TypeSet,
+				Optional:     true,
+				Elem: &schema.Schema{
+					Type: schema.TypeInt,
+				},
+			},
 			"description": {
 				Type:     schema.TypeString,
 				Optional: true,
@@ -123,7 +130,17 @@ func resourceNetboxServiceCreate(d *schema.ResourceData, m interface{}) error {
 	}
 
 	data.Ipaddresses = []int64{}
-
+	dataIpAddresses, dataIpAddressesOk := d.GetOk("ip_addresses")
+	if dataIpAddressesOk {
+		var gatheredAddresses []int64
+		if v := dataIpAddresses.(*schema.Set); v.Len() > 0 {
+			for _, v := range v.List() {
+				gatheredAddresses = append(gatheredAddresses, int64(v.(int)))
+			}
+			data.Ipaddresses = gatheredAddresses
+		}
+	}
+	
 	ct, ok := d.GetOk(customFieldsKey)
 	if ok {
 		data.CustomFields = ct
@@ -160,6 +177,7 @@ func resourceNetboxServiceRead(d *schema.ResourceData, m interface{}) error {
 	d.Set("name", res.GetPayload().Name)
 	d.Set("protocol", res.GetPayload().Protocol.Value)
 	d.Set("ports", res.GetPayload().Ports)
+	d.Set("ip_addresses", res.GetPayload().Ipaddresses)	
 	d.Set("description", res.GetPayload().Description)
 
 	if res.GetPayload().VirtualMachine != nil {
@@ -212,6 +230,16 @@ func resourceNetboxServiceUpdate(d *schema.ResourceData, m interface{}) error {
 	}
 
 	data.Ipaddresses = []int64{}
+	dataIpAddresses, dataIpAddressesOk := d.GetOk("ip_addresses")
+	if dataIpAddressesOk {
+		var gatheredAddresses []int64
+		if v := dataIpAddresses.(*schema.Set); v.Len() > 0 {
+			for _, v := range v.List() {
+				gatheredAddresses = append(gatheredAddresses, int64(v.(int)))
+			}
+			data.Ipaddresses = gatheredAddresses
+		}
+	}
 
 	tags, _ := getNestedTagListFromResourceDataSet(api, d.Get(tagsAllKey))
 	data.Tags = tags
