@@ -12,6 +12,9 @@ import (
 
 var resourceNetboxServiceProtocolOptions = []string{"tcp", "udp", "sctp"}
 
+var resourceNetboxServiceParentTypeOptions = []string{"dcim.device", "virtualization.virtualmachine", "ipam.fhrpgroup"}
+
+
 func resourceNetboxService() *schema.Resource {
 	return &schema.Resource{
 		Create: resourceNetboxServiceCreate,
@@ -31,10 +34,16 @@ func resourceNetboxService() *schema.Resource {
 				Required:     true,
 				ValidateFunc: validation.StringLenBetween(1, 100),
 			},
-			"virtual_machine_id": {
+			"parent_object_type": {
+				Type:         schema.TypeString,
+				Optional:     false,
+				ValidateFunc: validation.StringInSlice(resourceNetboxServiceParentTypeOptions, false),
+				Description:  buildValidValueDescription(resourceNetboxServiceParentTypeOptions),
+			},
+			"parent_object_id": {
 				Type:         schema.TypeInt,
-				Optional:     true,
-				ExactlyOneOf: []string{"virtual_machine_id", "device_id"},
+				Optional:     false,
+				RequiredWith: []string{"parent_object_type"},
 			},
 			"protocol": {
 				Type:             schema.TypeString,
@@ -74,11 +83,11 @@ func resourceNetboxService() *schema.Resource {
 					Type: schema.TypeString,
 				},
 			},
-			"device_id": {
-				Type:         schema.TypeInt,
-				Optional:     true,
-				ExactlyOneOf: []string{"virtual_machine_id", "device_id"},
-			},
+			// "device_id": {
+			// 	Type:         schema.TypeInt,
+			// 	Optional:     true,
+			// 	ExactlyOneOf: []string{"virtual_machine_id", "device_id"},
+			// },
 			customFieldsKey: customFieldsSchema,
 		},
 		Importer: &schema.ResourceImporter{
@@ -113,16 +122,13 @@ func resourceNetboxServiceCreate(d *schema.ResourceData, m interface{}) error {
 		}
 	}
 
-	if v, ok := d.GetOk("device_id"); ok {
-		deviceID := int64(v.(int))
-		data.Device = &deviceID
+	if parentObjectType, ok := d.GetOk("parent_object_type"); ok {
+		data.ParentObjectType = strToPtr(parentObjectType.(string))
 	}
 
-	if v, ok := d.GetOk("virtual_machine_id"); ok {
-		dataVirtualMachineID := int64(v.(int))
-		data.VirtualMachine = &dataVirtualMachineID
+	if parentObjectID, ok := d.GetOk("parent_object_id"); ok {
+		data.ParentObjectID = int64ToPtr(int64(parentObjectID.(int)))
 	}
-
 	v := d.Get("tags")
 	tags, _ := getNestedTagListFromResourceDataSet(api, v)
 	data.Tags = tags
@@ -182,16 +188,12 @@ func resourceNetboxServiceRead(d *schema.ResourceData, m interface{}) error {
 	d.Set("ip_addresses", res.GetPayload().Ipaddresses)	
 	d.Set("description", res.GetPayload().Description)
 
-	if res.GetPayload().VirtualMachine != nil {
-		d.Set("virtual_machine_id", res.GetPayload().VirtualMachine.ID)
-	} else {
-		d.Set("virtual_machine_id", nil)
+	if res.GetPayload().ParentObjectType != nil {
+		d.Set("scope_type", res.GetPayload().ParentObjectType)
 	}
 
-	if res.GetPayload().Device != nil {
-		d.Set("device_id", res.GetPayload().Device.ID)
-	} else {
-		d.Set("device_id", nil)
+	if res.GetPayload().ParentObjectID != nil {
+		d.Set("scope_id", res.GetPayload().ParentObjectID)
 	}
 
 	if tags := res.GetPayload().Tags; tags != nil {
@@ -256,14 +258,12 @@ func resourceNetboxServiceUpdate(d *schema.ResourceData, m interface{}) error {
 		data.Description = v.(string)
 	}
 
-	if v, ok := d.GetOk("device_id"); ok {
-		deviceID := int64(v.(int))
-		data.Device = &deviceID
+	if parentObjectType, ok := d.GetOk("parent_object_type"); ok {
+		data.ParentObjectType = strToPtr(parentObjectType.(string))
 	}
 
-	if v, ok := d.GetOk("virtual_machine_id"); ok {
-		dataVirtualMachineID := int64(v.(int))
-		data.VirtualMachine = &dataVirtualMachineID
+	if parentObjectID, ok := d.GetOk("parent_object_id"); ok {
+		data.ParentObjectID = int64ToPtr(int64(parentObjectID.(int)))
 	}
 
 	cf, ok := d.GetOk(customFieldsKey)
