@@ -241,7 +241,7 @@ func resourceNetboxServiceUpdate(d *schema.ResourceData, m interface{}) error {
 			data.Ipaddresses = gatheredAddresses
 		}
 	}
-
+	
 	tags, _ := getNestedTagListFromResourceDataSet(api, d.Get(tagsAllKey))
 	data.Tags = tags
 
