@@ -270,6 +270,11 @@ func resourceNetboxAvailableIPAddressUpdate(d *schema.ResourceData, m interface{
 		return err
 	}
 
+	ct, ok := d.GetOk(customFieldsKey)
+	if ok {
+		data.CustomFields = ct
+	}
+
 	params := ipam.NewIpamIPAddressesUpdateParams().WithID(id).WithData(&data)
 
 	_, err = api.Ipam.IpamIPAddressesUpdate(params, nil)
