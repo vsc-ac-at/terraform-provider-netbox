@@ -3,7 +3,6 @@ package netbox
 import (
 	"strconv"
 
-	"github.com/fbreckle/go-netbox/netbox/client"
 	"github.com/fbreckle/go-netbox/netbox/client/ipam"
 	"github.com/fbreckle/go-netbox/netbox/models"
 	"github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema"
@@ -117,17 +116,17 @@ This resource will retrieve the next available IP addresses from a given prefix 
 }
 
 func resourceNetboxAvailableIPAddressRangeCreate(d *schema.ResourceData, m interface{}) error {
-	api := m.(*client.NetBoxAPI)
+	api := m.(*providerState)
 	prefixID := int64(d.Get("prefix_id").(int))
 	vrfID := int64(int64(d.Get("vrf_id").(int)))
 	rangeID := int64(d.Get("ip_range_id").(int))
 	count := d.Get("address_count").(int)
-	
+
 	// Create multiple AvailableIP objects based on count
 	var availableIPs []*models.AvailableIP
 	for i := 0; i < count; i++ {
 		data := models.AvailableIP{}
-		
+
 		// Only set VRF if it's provided
 		if vrfID != 0 {
 			nestedvrf := models.NestedVRF{
@@ -135,63 +134,63 @@ func resourceNetboxAvailableIPAddressRangeCreate(d *schema.ResourceData, m inter
 			}
 			data.Vrf = &nestedvrf
 		}
-		
+
 		availableIPs = append(availableIPs, &data)
 	}
 
 	var ipAddresses []string
 	var firstIPID int64
-	
+
 	if prefixID != 0 {
 		params := ipam.NewIpamPrefixesAvailableIpsCreateParams().WithID(prefixID).WithData(availableIPs)
 		res, err := api.Ipam.IpamPrefixesAvailableIpsCreate(params, nil)
 		if err != nil {
 			return err
 		}
-		
+
 		// Store the first IP ID as the resource ID
 		firstIPID = res.Payload[0].ID
-		
+
 		// Store all IP addresses
 		for _, ip := range res.Payload {
 			ipAddresses = append(ipAddresses, *ip.Address)
 		}
 	}
-	
+
 	if rangeID != 0 {
 		params := ipam.NewIpamIPRangesAvailableIpsCreateParams().WithID(rangeID).WithData(availableIPs)
 		res, err := api.Ipam.IpamIPRangesAvailableIpsCreate(params, nil)
 		if err != nil {
 			return err
 		}
-		
+
 		// Store the first IP ID as the resource ID
 		firstIPID = res.Payload[0].ID
-		
+
 		// Store all IP addresses
 		for _, ip := range res.Payload {
 			ipAddresses = append(ipAddresses, *ip.Address)
 		}
 	}
-	
+
 	// Set the ID to the first IP address ID
 	d.SetId(strconv.FormatInt(firstIPID, 10))
-	
+
 	// Store all the IP addresses in state
 	d.Set("ip_addresses", ipAddresses)
-	
+
 	// For backward compatibility, if there's only one IP, set the ip_address field too
 	if len(ipAddresses) > 0 {
 		d.Set("ip_address", ipAddresses[0])
 	}
-	
+
 	return resourceNetboxAvailableIPAddressRangeUpdate(d, m)
 }
 
 func resourceNetboxAvailableIPAddressRangeRead(d *schema.ResourceData, m interface{}) error {
-	api := m.(*client.NetBoxAPI)
+	api := m.(*providerState)
 	id, _ := strconv.ParseInt(d.Id(), 10, 64)
-	
+
 	// For the primary IP (the one stored in the resource ID)
 	params := ipam.NewIpamIPAddressesReadParams().WithID(id)
 	res, err := api.Ipam.IpamIPAddressesRead(params, nil)
@@ -208,11 +207,11 @@ func resourceNetboxAvailableIPAddressRangeRead(d *schema.ResourceData, m interfa
 	}
 
 	ipAddress := res.GetPayload()
-	
+
 	// Preserve existing IP addresses list if it exists in the state
 	ipAddressesList := d.Get("ip_addresses").([]interface{})
 	var ipAddresses []string
-	
+
 	// If the list is empty, we'll just use the primary IP
 	if len(ipAddressesList) == 0 && ipAddress.Address != nil {
 		ipAddresses = append(ipAddresses, *ipAddress.Address)
@@ -222,10 +221,10 @@ func resourceNetboxAvailableIPAddressRangeRead(d *schema.ResourceData, m interfa
 			ipAddresses = append(ipAddresses, ip.(string))
 		}
 	}
-	
+
 	// Set the IP addresses list in state
 	d.Set("ip_addresses", ipAddresses)
-	
+
 	// For backward compatibility, keep the first IP in the ip_address field
 	if len(ipAddresses) > 0 {
 		d.Set("ip_address", ipAddresses[0])
@@ -233,7 +232,7 @@ func resourceNetboxAvailableIPAddressRangeRead(d *schema.ResourceData, m interfa
 		// If somehow the list is empty but we have a primary IP, use that
 		d.Set("ip_address", *ipAddress.Address)
 	}
-	
+
 	// Handle assigned object information
 	if ipAddress.AssignedObjectID != nil {
 		vmInterfaceID := getOptionalInt(d, "virtual_machine_interface_id")
@@ -289,11 +288,11 @@ func resourceNetboxAvailableIPAddressRangeRead(d *schema.ResourceData, m interfa
 }
 
 func resourceNetboxAvailableIPAddressRangeUpdate(d *schema.ResourceData, m interface{}) error {
-	api := m.(*client.NetBoxAPI)
+	api := m.(*providerState)
 
 	// The resource ID corresponds to the first IP address
 	id, _ := strconv.ParseInt(d.Id(), 10, 64)
-	
+
 	// Get the common attributes that will be applied to all IP addresses
 	status := d.Get("status").(string)
 	description := getOptionalStr(d, "description", false)
@@ -301,11 +300,11 @@ func resourceNetboxAvailableIPAddressRangeUpdate(d *schema.ResourceData, m inter
 	dnsName := getOptionalStr(d, "dns_name", false)
 	vrfID := getOptionalInt(d, "vrf_id")
 	tenantID := getOptionalInt(d, "tenant_id")
-	
+
 	// Determine assignment type
 	var assignedObjectType *string
 	var assignedObjectID *int64
-	
+
 	vmInterfaceID := getOptionalInt(d, "virtual_machine_interface_id")
 	deviceInterfaceID := getOptionalInt(d, "device_interface_id")
 	interfaceID := getOptionalInt(d, "interface_id")
@@ -324,15 +323,15 @@ func resourceNetboxAvailableIPAddressRangeUpdate(d *schema.ResourceData, m inter
 		assignedObjectType = strToPtr("")
 		assignedObjectID = nil
 	}
-	
+
 	// Get tags and custom fields
 	tags, _ := getNestedTagListFromResourceDataSet(api, d.Get(tagsKey))
-	
+
 	ct, hasCF := d.GetOk(customFieldsKey)
-	
+
 	// Create update params for the primary IP (the one whose ID is stored in d.Id())
 	data := models.WritableIPAddress{}
-	
+
 	// Get the address for the primary IP
 	ipAddressesList := d.Get("ip_addresses").([]interface{})
 	if len(ipAddressesList) > 0 {
@@ -341,7 +340,7 @@ func resourceNetboxAvailableIPAddressRangeUpdate(d *schema.ResourceData, m inter
 		// Fallback to the single ip_address field
 		data.Address = strToPtr(d.Get("ip_address").(string))
 	}
-	
+
 	// Set the common attributes
 	data.Status = status
 	data.Description = description
@@ -355,14 +354,14 @@ func resourceNetboxAvailableIPAddressRangeUpdate(d *schema.ResourceData, m inter
 	if hasCF {
 		data.CustomFields = ct
 	}
-	
+
 	// Update the primary IP
 	params := ipam.NewIpamIPAddressesUpdateParams().WithID(id).WithData(&data)
 	_, err := api.Ipam.IpamIPAddressesUpdate(params, nil)
 	if err != nil {
 		return err
 	}
-	
+
 	// Note: Additional IPs in the ip_addresses list beyond the first one
 	// are managed only by the create function and cannot be updated here.
 	// This is because we don't store their IDs in the Terraform state,
@@ -375,12 +374,12 @@ func resourceNetboxAvailableIPAddressRangeUpdate(d *schema.ResourceData, m inter
 	//
 	// However, this is complex and outside the scope of this resource,
 	// which is primarily designed to allocate available IPs from a range.
-	
+
 	return resourceNetboxAvailableIPAddressRangeRead(d, m)
 }
 
 func resourceNetboxAvailableIPAddressRangeDelete(d *schema.ResourceData, m interface{}) error {
-	api := m.(*client.NetBoxAPI)
+	api := m.(*providerState)
 
 	// Delete the primary IP (the one whose ID is stored in the resource)
 	id, _ := strconv.ParseInt(d.Id(), 10, 64)
@@ -396,9 +395,9 @@ func resourceNetboxAvailableIPAddressRangeDelete(d *schema.ResourceData, m inter
 		}
 		return err
 	}
-	
+
 	// Note: Additional IPs in the ip_addresses list beyond the first one
-	// are not deleted here because we don't store their IDs in the 
+	// are not deleted here because we don't store their IDs in the
 	// Terraform state, only their addresses.
 	//
 	// In a production environment, you might want to:
@@ -408,6 +407,6 @@ func resourceNetboxAvailableIPAddressRangeDelete(d *schema.ResourceData, m inter
 	//
 	// However, since these are "available" IPs allocated from a range/prefix,
 	// deleting them might not be a critical concern in this specific use case.
-	
+
 	return nil
 }
