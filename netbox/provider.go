@@ -208,6 +208,7 @@ func Provider() *schema.Provider {
 			"netbox_tags":                    dataSourceNetboxTags(),
 			"netbox_virtual_machines":        dataSourceNetboxVirtualMachine(),
 			"netbox_interfaces":              dataSourceNetboxInterfaces(),
+			"netbox_services":                dataSourceNetboxServices(),
 			"netbox_device_interfaces":       dataSourceNetboxDeviceInterfaces(),
 			"netbox_device_power_ports":      dataSourceNetboxDevicePowerPorts(),
 			"netbox_device_power_outlets":    dataSourceNetboxDevicePowerOutlets(),

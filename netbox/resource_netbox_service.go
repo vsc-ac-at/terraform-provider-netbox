@@ -71,6 +71,13 @@ func resourceNetboxService() *schema.Resource {
 				Optional:     true,
 				ExactlyOneOf: []string{"virtual_machine_id", "device_id"},
 			},
+			"ip_addresses": {
+				Type:     schema.TypeSet,
+				Optional: true,
+				Elem: &schema.Schema{
+					Type: schema.TypeInt,
+				},
+			},
 			customFieldsKey: customFieldsSchema,
 		},
 		Importer: &schema.ResourceImporter{
@@ -125,6 +132,16 @@ func resourceNetboxServiceCreate(d *schema.ResourceData, m interface{}) error {
 	}
 
 	data.Ipaddresses = []int64{}
+	dataIpAddresses, dataIpAddressesOk := d.GetOk("ip_addresses")
+	if dataIpAddressesOk {
+		var gatheredAddresses []int64
+		if v := dataIpAddresses.(*schema.Set); v.Len() > 0 {
+			for _, v := range v.List() {
+				gatheredAddresses = append(gatheredAddresses, int64(v.(int)))
+			}
+			data.Ipaddresses = gatheredAddresses
+		}
+	}
 
 	ct, ok := d.GetOk(customFieldsKey)
 	if ok {
@@ -174,6 +191,8 @@ func resourceNetboxServiceRead(d *schema.ResourceData, m interface{}) error {
 		d.Set("device_id", service.ParentObjectID)
 	}
 
+	d.Set("ip_addresses", service.Ipaddresses)
+
 	if tags := service.Tags; tags != nil {
 		api.readTags(d, tags)
 	}
@@ -212,6 +231,16 @@ func resourceNetboxServiceUpdate(d *schema.ResourceData, m interface{}) error {
 	}
 
 	data.Ipaddresses = []int64{}
+	dataIpAddresses, dataIpAddressesOk := d.GetOk("ip_addresses")
+	if dataIpAddressesOk {
+		var gatheredAddresses []int64
+		if v := dataIpAddresses.(*schema.Set); v.Len() > 0 {
+			for _, v := range v.List() {
+				gatheredAddresses = append(gatheredAddresses, int64(v.(int)))
+			}
+			data.Ipaddresses = gatheredAddresses
+		}
+	}
 
 	tags, _ := getNestedTagListFromResourceDataSet(api, d.Get(tagsAllKey))
 	data.Tags = tags
